@@ -445,13 +445,13 @@ def odr_fit(
         jac0_beta = jac_beta(xdata,  beta0)
         if jac0_beta.shape[-1] != n or jac0_beta.size != n*npar*q:
             raise ValueError(
-                "Function `jac_beta` must return an array with shape `(n, npar, q)` or compatible.")
+                "Function `jac_beta` must return an array with shape `(q, npar, n)` or compatible.")
 
     if jac_x is not None:
         jac0_x = jac_x(xdata, beta0)
         if jac0_x.shape[-1] != n or jac0_x.size != n*m*q:
             raise ValueError(
-                "Function `jac_x` must return an array with shape `(n, m, q)` or compatible.")
+                "Function `jac_x` must return an array with shape `(q, m, n)` or compatible.")
 
     def fdummy(x, beta): return np.array([np.nan])  # will never be called
 
