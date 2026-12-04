@@ -277,6 +277,9 @@ def odr_fit(
             if lower.shape != beta0.shape:
                 raise ValueError(
                     "The lower bound `bounds[0]` must have the same shape as `beta0`.")
+            if np.isnan(lower).any() or np.isposinf(lower).any():
+                raise ValueError(
+                    "The lower bound `bounds[0]` must contain only finite values or negative infinity.")
             if np.any(lower > beta0):
                 raise ValueError(
                     "The lower bound `bounds[0]` must be less or equal than `beta0`.")
@@ -285,6 +288,9 @@ def odr_fit(
             if upper.shape != beta0.shape:
                 raise ValueError(
                     "The upper bound `bounds[1]` must have the same shape as `beta0`.")
+            if np.isnan(upper).any() or np.isneginf(upper).any():
+                raise ValueError(
+                    "The upper bound `bounds[1]` must contain only finite values or positive infinity.")
             if np.any(upper < beta0):
                 raise ValueError(
                     "The upper bound `bounds[1]` must be greater or equal than `beta0`.")
@@ -418,21 +424,37 @@ def odr_fit(
         ldwe = 1
         ld2we = 1
 
-    # Check all arrays for NaNs
+    # Check all numeric arrays for NaNs and infinities
     for array, name in [(xdata, 'xdata'),
                         (ydata, 'ydata'),
                         (beta0, 'beta0'),
                         (weight_x, 'weight_x'),
                         (weight_y, 'weight_y'),
-                        (lower, 'bounds[0]'),
-                        (upper, 'bounds[1]'),
                         (delta0, 'delta0'),
                         (step_beta, 'step_beta'),
                         (step_delta, 'step_delta'),
                         (scale_beta, 'scale_beta'),
                         (scale_delta, 'scale_delta')]:
-        if array is not None and np.isnan(array).any():
-            raise ValueError(f"`{name}` contains NaN values.")
+        if array is not None and not np.isfinite(array).all():
+            raise ValueError(
+                f"`{name}` must contain only finite values.")
+
+    # Check numerical control parameters
+    if ndigit is not None:
+        if (not isinstance(ndigit, (int, np.integer)) or ndigit < 1):
+            raise ValueError("`ndigit` must be a positive integer.")
+
+    if maxit is not None:
+        if (not isinstance(maxit, (int, np.integer)) or maxit < 0):
+            raise ValueError("`maxit` must be a non-negative integer.")
+
+    for value, name in [(taufac, 'taufac'),
+                        (sstol, 'sstol'),
+                        (partol, 'partol')]:
+        if value is not None:
+            if not np.isscalar(value) or not 0 <= value <= 1:
+                raise ValueError(
+                    f"`{name}` must be a finite scalar between 0 and 1.")
 
     # Check model function
     f0 = f(xdata, beta0)
