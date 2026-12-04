@@ -489,8 +489,7 @@ def odr_fit(
         jobl[-1] = 2
         is_odr = False
     else:
-        raise ValueError(
-            f"Invalid value for `task`: {task}.")
+        raise ValueError(f"Invalid value for `task`: {task}.")
 
     if has_jac:
         jobl[-2] = 2
