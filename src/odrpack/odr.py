@@ -456,6 +456,18 @@ def odr_fit(
                 raise ValueError(
                     f"`{name}` must be a finite scalar between 0 and 1.")
 
+    iprint_mapping = {
+        'none': 0,
+        'short': 1001,
+        'long': 2002,
+        'iteration': 2212
+    }
+    if not isinstance(report, str) or report not in iprint_mapping:
+        valid_reports = tuple(iprint_mapping)
+        raise ValueError(
+            f"`report` must be one of {valid_reports}, but got {report!r}.")
+    iprint = iprint_mapping[report]
+
     # Check model function
     f0 = f(xdata, beta0)
     if f0.shape != ydata.shape:
@@ -488,15 +500,6 @@ def odr_fit(
         jac_x = fdummy
     else:
         raise ValueError("Inconsistent arguments for `jac_beta` and `jac_x`.")
-
-    # Set iprint flag
-    iprint_mapping = {
-        'none': 0,
-        'short': 1001,
-        'long': 2002,
-        'iteration': 2212
-    }
-    iprint = iprint_mapping[report]
 
     # Set job flag
     jobl = [0, 0, 0, 0, 0]

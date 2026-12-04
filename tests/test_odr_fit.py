@@ -623,6 +623,12 @@ def test_control_scalars_reject_invalid_numeric_values(case1, name, value):
         odr_fit(**case1, **{name: value})
 
 
+@pytest.mark.parametrize("report", ["invalid", None, ["short"]])
+def test_invalid_report(case1, report):
+    with pytest.raises(ValueError, match="`report`"):
+        odr_fit(**case1, report=report)
+
+
 def test_rptfile_and_errfile(case1):
 
     rptfile = 'rtptest.txt'
