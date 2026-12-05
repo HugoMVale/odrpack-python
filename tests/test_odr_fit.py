@@ -544,6 +544,91 @@ def test_parameters(case1):
     assert np.isclose(sol.rwork[rwork_idx['taufac']], taufac)
 
 
+@pytest.mark.parametrize("bad_value", [np.nan, np.inf, -np.inf])
+def test_numeric_arrays_reject_nonfinite_values(case1, bad_value):
+    numeric_inputs = [
+        ('xdata', bad_value),
+        ('ydata', bad_value),
+        ('beta0', bad_value),
+        ('weight_x', bad_value),
+        ('weight_y', bad_value),
+        ('delta0', bad_value),
+        ('step_beta', bad_value),
+        ('scale_beta', bad_value),
+        ('step_delta', bad_value),
+        ('scale_delta', bad_value),
+    ]
+
+    for name, value in numeric_inputs:
+        kwargs = dict(case1)
+        if name == 'xdata':
+            array = np.array(case1['xdata'], copy=True)
+            array.flat[0] = value
+            kwargs['xdata'] = array
+        elif name == 'ydata':
+            array = np.array(case1['ydata'], copy=True)
+            array.flat[0] = value
+            kwargs['ydata'] = array
+        elif name == 'beta0':
+            array = np.array(case1['beta0'], copy=True)
+            array[0] = value
+            kwargs['beta0'] = array
+        elif name in ('weight_x', 'weight_y', 'delta0',
+                      'step_delta', 'scale_delta'):
+            array = np.ones_like(case1['xdata'], dtype=np.float64)
+            array.flat[0] = value
+            kwargs[name] = array
+        else:
+            array = np.ones_like(case1['beta0'], dtype=np.float64)
+            array[0] = value
+            kwargs[name] = array
+
+        with pytest.raises(ValueError, match=rf"`{name}`"):
+            odr_fit(**kwargs)
+
+
+def test_infinite_bounds(case1):
+    sol = odr_fit(
+        **case1,
+        bounds=(np.full_like(case1['beta0'], -np.inf),
+                np.full_like(case1['beta0'], np.inf)),
+    )
+    assert sol.success
+
+    lower = np.full_like(case1['beta0'], np.inf)
+    with pytest.raises(ValueError, match="lower bound"):
+        odr_fit(**case1, bounds=(lower, None))
+
+    upper = np.full_like(case1['beta0'], -np.inf)
+    with pytest.raises(ValueError, match="upper bound"):
+        odr_fit(**case1, bounds=(None, upper))
+
+
+@pytest.mark.parametrize("value", [-1, 1.5, np.inf, np.nan])
+def test_maxit_numeric_validation(case1, value):
+    with pytest.raises(ValueError, match="`maxit`"):
+        odr_fit(**case1, maxit=value)
+
+
+@pytest.mark.parametrize("value", [0, -1, 1.5, np.inf, np.nan])
+def test_ndigit_numeric_validation(case1, value):
+    with pytest.raises(ValueError, match="`ndigit`"):
+        odr_fit(**case1, ndigit=value)
+
+
+@pytest.mark.parametrize("name", ["taufac", "sstol", "partol"])
+@pytest.mark.parametrize("value", [-0.1, 1.1, np.inf, -np.inf, np.nan, [0.5]])
+def test_control_scalars_reject_invalid_numeric_values(case1, name, value):
+    with pytest.raises(ValueError, match=rf"`{name}`"):
+        odr_fit(**case1, **{name: value})
+
+
+@pytest.mark.parametrize("report", ["invalid", None, ["short"]])
+def test_invalid_report(case1, report):
+    with pytest.raises(ValueError, match="`report`"):
+        odr_fit(**case1, report=report)
+
+
 def test_rptfile_and_errfile(case1):
 
     rptfile = 'rtptest.txt'
@@ -612,7 +697,8 @@ def test_jacobians(example5):
 
     # OLS with jacobian
     sol1 = odr_fit(f, xdata, ydata, beta0, weight_x=1e100)
-    sol2 = odr_fit(f, xdata, ydata, beta0, jac_beta=jac_beta, task='OLS')
+    with pytest.warns(UserWarning, match="are ignored"):
+        sol2 = odr_fit(f, xdata, ydata, beta0, jac_beta=jac_beta, task='OLS')
     assert np.allclose(sol2.beta, sol1.beta)
     assert np.allclose(sol2.delta, np.zeros_like(xdata))
 
@@ -656,6 +742,27 @@ def test_OLS(case1):
     sol2 = odr_fit(**case1, weight_x=1e100)
     assert np.allclose(sol1.beta, sol2.beta)
     assert np.allclose(sol1.delta, np.zeros_like(sol1.delta))
+
+
+def test_OLS_ignores_jacobians(case1):
+    def jacobian_must_not_run(x, beta):
+        pytest.fail("OLS must not evaluate a user-supplied Jacobian.")
+
+    jacobian_arguments = [
+        {'jac_beta': jacobian_must_not_run},
+        {'jac_x': jacobian_must_not_run},
+        {
+            'jac_beta': jacobian_must_not_run,
+            'jac_x': jacobian_must_not_run,
+        },
+    ]
+    reference = odr_fit(**case1, task='OLS')
+
+    for kwargs in jacobian_arguments:
+        with pytest.warns(UserWarning, match="are ignored"):
+            sol = odr_fit(**case1, task='OLS', **kwargs)
+        assert np.array_equal(sol.beta, reference.beta)
+        assert np.array_equal(sol.delta, reference.delta)
 
 
 @pytest.mark.xfail(reason="Fails in conda-forge::linux_aarch64")

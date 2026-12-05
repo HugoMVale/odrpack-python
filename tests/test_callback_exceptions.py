@@ -118,6 +118,17 @@ def test_files_are_closed_after_an_exception(tmp_path):
     (tmp_path / "x.rpt").unlink()  # not locked (matters on Windows)
 
 
+def test_report_file_is_closed_when_error_file_open_fails(tmp_path):
+    rpt = str(tmp_path / "x.rpt")
+    missing_err = str(tmp_path / "missing" / "x.err")
+
+    with pytest.raises(RuntimeError, match="Error opening error file"):
+        _fit(report="short", rptfile=rpt, errfile=missing_err)
+
+    sol = _fit(report="short", rptfile=rpt)
+    assert sol.success
+
+
 def test_library_is_healthy_after_an_exception():
     ref = _fit()
     for exc in (CustomError("a"), ValueError("b")):

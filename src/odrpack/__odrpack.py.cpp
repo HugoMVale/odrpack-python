@@ -29,6 +29,52 @@ struct Context {
     std::exception_ptr error;
 };
 
+class FortranFile {
+public:
+    FortranFile(const std::optional<std::string> &path, const std::string &kind)
+        : kind_(kind) {
+        if (!path) return;
+
+        int ierr = 1;
+        unit_ = 0;
+        open_file(path->c_str(), &unit_, &ierr);
+        if (ierr != 0) {
+            throw std::runtime_error("Error opening " + kind_ + " file.");
+        }
+        owned_ = true;
+    }
+
+    FortranFile(const FortranFile &) = delete;
+    FortranFile &operator=(const FortranFile &) = delete;
+
+    ~FortranFile() {
+        if (owned_) {
+            int ierr = 0;
+            close_file(&unit_, &ierr);
+        }
+    }
+
+    int unit_or_stdout() const {
+        return unit_;
+    }
+
+    void close_checked() {
+        if (!owned_) return;
+
+        int ierr = 0;
+        close_file(&unit_, &ierr);
+        if (ierr != 0) {
+            throw std::runtime_error("Error closing " + kind_ + " file.");
+        }
+        owned_ = false;
+    }
+
+private:
+    int unit_ = 6;
+    bool owned_ = false;
+    std::string kind_;
+};
+
 /*
 Callback function invoked from `odrpack` to evaluate the model function and, optionally, its
 Jacobians. The actual python functions are stored in the `Context` struct, which is passed
@@ -200,26 +246,12 @@ int odr_wrapper(
     nb::object odr_stop = nb::module_::import_("odrpack.exceptions").attr("OdrStop");
     Context context = {fcn_f, fcn_fjacb, fcn_fjacd, odr_stop};
 
-    // Open files
-    int lunrpt = 6;
-    int lunerr = 6;
-    int ierr = 1;
-
-    if (rptfile) {
-        lunrpt = 0;
-        open_file(rptfile.value().c_str(), &lunrpt, &ierr);
-        if (ierr != 0) throw std::runtime_error("Error opening report file.");
-    }
-
-    if (errfile) {
-        if (!((rptfile) && (errfile.value() == rptfile.value()))) {
-            lunerr = 0;
-            open_file(errfile.value().c_str(), &lunerr, &ierr);
-            if (ierr != 0) throw std::runtime_error("Error opening error file.");
-        } else {
-            lunerr = lunrpt;
-        }
-    }
+    // Open files. Successful opens are closed even if a later open throws.
+    const bool shared_file = rptfile && errfile && *rptfile == *errfile;
+    FortranFile report_file(rptfile, "report");
+    FortranFile error_file(shared_file ? std::optional<std::string>{} : errfile, "error");
+    int lunrpt = report_file.unit_or_stdout();
+    int lunerr = shared_file ? lunrpt : error_file.unit_or_stdout();
 
     // Call the C function
     int info = -1;
@@ -233,15 +265,8 @@ int odr_wrapper(
         iprint_ptr, &lunerr, &lunrpt, &info);
 
     // Close files
-    if (rptfile) {
-        close_file(&lunrpt, &ierr);
-        if (ierr != 0) throw std::runtime_error("Error closing report file.");
-    }
-
-    if (errfile && lunrpt != lunerr) {
-        close_file(&lunerr, &ierr);
-        if (ierr != 0) throw std::runtime_error("Error closing error file.");
-    }
+    report_file.close_checked();
+    error_file.close_checked();
 
     // Rethrow the exception (if any) that aborted the regression in a callback. 
     // This is done only now, after the Fortran routine has returned normally and the files

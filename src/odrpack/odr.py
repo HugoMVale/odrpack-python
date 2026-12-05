@@ -1,3 +1,4 @@
+import warnings
 from typing import Callable, Literal
 
 import numpy as np
@@ -117,12 +118,14 @@ def odr_fit(
         signature `jac_beta(x, beta)`. It must return an array with shape 
         `(q, npar, n)` or a compatible shape. By default, the Jacobian is
         approximated numerically using the finite difference scheme specified
-        by `diff_scheme`.
+        by `diff_scheme`. This argument is ignored with a warning when
+        `task='OLS'`.
     jac_x : Callable[[F64Array, F64Array], F64Array] | None
         Jacobian of the function to be fitted with respect to `x`, with the
         signature `jac_x(x, beta)`. It must return an array with shape 
         `(q, m, n)` or a compatible shape. By default, the Jacobian is approximated
         numerically using the finite difference scheme specified by `diff_scheme`.
+        This argument is ignored with a warning when `task='OLS'`.
     delta0 : F64ArrayLike | None
         Array with the same shape as `xdata`, containing the initial guesses of 
         the errors in the explanatory variable. By default, `delta0` is set to
@@ -277,6 +280,9 @@ def odr_fit(
             if lower.shape != beta0.shape:
                 raise ValueError(
                     "The lower bound `bounds[0]` must have the same shape as `beta0`.")
+            if np.isnan(lower).any() or np.isposinf(lower).any():
+                raise ValueError(
+                    "The lower bound `bounds[0]` must contain only finite values or negative infinity.")
             if np.any(lower > beta0):
                 raise ValueError(
                     "The lower bound `bounds[0]` must be less or equal than `beta0`.")
@@ -285,6 +291,9 @@ def odr_fit(
             if upper.shape != beta0.shape:
                 raise ValueError(
                     "The upper bound `bounds[1]` must have the same shape as `beta0`.")
+            if np.isnan(upper).any() or np.isneginf(upper).any():
+                raise ValueError(
+                    "The upper bound `bounds[1]` must contain only finite values or positive infinity.")
             if np.any(upper < beta0):
                 raise ValueError(
                     "The upper bound `bounds[1]` must be greater or equal than `beta0`.")
@@ -418,63 +427,90 @@ def odr_fit(
         ldwe = 1
         ld2we = 1
 
-    # Check all arrays for NaNs
+    # Check all numeric arrays for NaNs and infinities
     for array, name in [(xdata, 'xdata'),
                         (ydata, 'ydata'),
                         (beta0, 'beta0'),
                         (weight_x, 'weight_x'),
                         (weight_y, 'weight_y'),
-                        (lower, 'bounds[0]'),
-                        (upper, 'bounds[1]'),
                         (delta0, 'delta0'),
                         (step_beta, 'step_beta'),
                         (step_delta, 'step_delta'),
                         (scale_beta, 'scale_beta'),
                         (scale_delta, 'scale_delta')]:
-        if array is not None and np.isnan(array).any():
-            raise ValueError(f"`{name}` contains NaN values.")
-
-    # Check model function
-    f0 = f(xdata, beta0)
-    if f0.shape != ydata.shape:
-        raise ValueError(
-            "Function `f` must return an array with the same shape as `ydata`.")
-
-    # Check model jacobians
-    if jac_beta is not None:
-        jac0_beta = jac_beta(xdata,  beta0)
-        if jac0_beta.shape[-1] != n or jac0_beta.size != n*npar*q:
+        if array is not None and not np.isfinite(array).all():
             raise ValueError(
-                "Function `jac_beta` must return an array with shape `(n, npar, q)` or compatible.")
+                f"`{name}` must contain only finite values.")
 
-    if jac_x is not None:
-        jac0_x = jac_x(xdata, beta0)
-        if jac0_x.shape[-1] != n or jac0_x.size != n*m*q:
-            raise ValueError(
-                "Function `jac_x` must return an array with shape `(n, m, q)` or compatible.")
+    # Check numerical control parameters
+    if ndigit is not None:
+        if (not isinstance(ndigit, (int, np.integer)) or ndigit < 1):
+            raise ValueError("`ndigit` must be a positive integer.")
 
-    def fdummy(x, beta): return np.array([np.nan])  # will never be called
+    if maxit is not None:
+        if (not isinstance(maxit, (int, np.integer)) or maxit < 0):
+            raise ValueError("`maxit` must be a non-negative integer.")
 
-    if jac_beta is None and jac_x is None:
-        has_jac = False
-        jac_beta = fdummy
-        jac_x = fdummy
-    elif jac_beta is not None and jac_x is not None:
-        has_jac = True
-    elif jac_beta is not None and jac_x is None and task == 'OLS':
-        has_jac = False
-        jac_x = fdummy
-    else:
-        raise ValueError("Inconsistent arguments for `jac_beta` and `jac_x`.")
+    for value, name in [(taufac, 'taufac'),
+                        (sstol, 'sstol'),
+                        (partol, 'partol')]:
+        if value is not None:
+            if not np.isscalar(value) or not 0 <= value <= 1:
+                raise ValueError(
+                    f"`{name}` must be a finite scalar between 0 and 1.")
 
-    # Set iprint flag
     iprint_mapping = {
         'none': 0,
         'short': 1001,
         'long': 2002,
         'iteration': 2212
     }
+    if not isinstance(report, str) or report not in iprint_mapping:
+        raise ValueError(
+            f"`report` must be one of {tuple(iprint_mapping)}, but got {report!r}.")
     iprint = iprint_mapping[report]
+
+    # Check model function
+    f0 = f(xdata, beta0)
+    if not isinstance(f0, np.ndarray):
+        raise TypeError("Function `f` must return a numpy array.")
+    if f0.shape != ydata.shape:
+        raise ValueError(
+            "Function `f` must return an array with the same shape as `ydata`.")
+
+    if task == 'OLS' and (jac_beta is not None or jac_x is not None):
+        warnings.warn(
+            "Jacobian arguments are ignored when `task='OLS'`.",
+            UserWarning,
+            stacklevel=2,
+        )
+        jac_beta = jac_x = None
+
+    # Check model jacobians
+    if jac_beta is not None:
+        jac0_beta = jac_beta(xdata,  beta0)
+        if not isinstance(jac0_beta, np.ndarray):
+            raise TypeError("Function `jac_beta` must return a numpy array.")
+        if not (1 <= jac0_beta.ndim <= 3) or jac0_beta.shape[-1] != n or jac0_beta.size != n*npar*q:
+            raise ValueError(
+                "Function `jac_beta` must return an array with shape `(q, npar, n)` or compatible.")
+
+    if jac_x is not None:
+        jac0_x = jac_x(xdata, beta0)
+        if not isinstance(jac0_x, np.ndarray):
+            raise TypeError("Function `jac_x` must return a numpy array.")
+        if not (1 <= jac0_x.ndim <= 3) or jac0_x.shape[-1] != n or jac0_x.size != n*m*q:
+            raise ValueError(
+                "Function `jac_x` must return an array with shape `(q, m, n)` or compatible.")
+
+    def fdummy(x, beta): return np.array([np.nan])  # will never be called
+
+    if (jac_beta is None) != (jac_x is None):
+        raise ValueError("Inconsistent arguments for `jac_beta` and `jac_x`.")
+
+    has_jac = jac_beta is not None
+    if not has_jac:
+        jac_beta = jac_x = fdummy
 
     # Set job flag
     jobl = [0, 0, 0, 0, 0]
@@ -489,8 +525,7 @@ def odr_fit(
         jobl[-1] = 2
         is_odr = False
     else:
-        raise ValueError(
-            f"Invalid value for `task`: {task}.")
+        raise ValueError(f"Invalid value for `task`: {task}.")
 
     if has_jac:
         jobl[-2] = 2
