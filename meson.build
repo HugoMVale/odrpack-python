@@ -1,7 +1,7 @@
 project(
   'odrpack',
   ['cpp', 'fortran'],
-  version : '0.7.1',
+  version : '0.8.0',
   meson_version: '>=1.5.0',
   default_options: [
     'buildtype=release',
