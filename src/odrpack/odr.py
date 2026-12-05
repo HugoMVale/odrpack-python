@@ -463,13 +463,14 @@ def odr_fit(
         'iteration': 2212
     }
     if not isinstance(report, str) or report not in iprint_mapping:
-        valid_reports = tuple(iprint_mapping)
         raise ValueError(
-            f"`report` must be one of {valid_reports}, but got {report!r}.")
+            f"`report` must be one of {tuple(iprint_mapping)}, but got {report!r}.")
     iprint = iprint_mapping[report]
 
     # Check model function
     f0 = f(xdata, beta0)
+    if not isinstance(f0, np.ndarray):
+        raise TypeError("Function `f` must return a numpy array.")
     if f0.shape != ydata.shape:
         raise ValueError(
             "Function `f` must return an array with the same shape as `ydata`.")
@@ -477,13 +478,17 @@ def odr_fit(
     # Check model jacobians
     if jac_beta is not None:
         jac0_beta = jac_beta(xdata,  beta0)
-        if jac0_beta.shape[-1] != n or jac0_beta.size != n*npar*q:
+        if not isinstance(jac0_beta, np.ndarray):
+            raise TypeError("Function `jac_beta` must return a numpy array.")
+        if not (1 <= jac0_beta.ndim <= 3) or jac0_beta.shape[-1] != n or jac0_beta.size != n*npar*q:
             raise ValueError(
                 "Function `jac_beta` must return an array with shape `(q, npar, n)` or compatible.")
 
     if jac_x is not None:
         jac0_x = jac_x(xdata, beta0)
-        if jac0_x.shape[-1] != n or jac0_x.size != n*m*q:
+        if not isinstance(jac0_x, np.ndarray):
+            raise TypeError("Function `jac_x` must return a numpy array.")
+        if not (1 <= jac0_x.ndim <= 3) or jac0_x.shape[-1] != n or jac0_x.size != n*m*q:
             raise ValueError(
                 "Function `jac_x` must return an array with shape `(q, m, n)` or compatible.")
 
