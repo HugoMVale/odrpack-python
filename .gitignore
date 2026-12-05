@@ -4,7 +4,6 @@ __pycache__/
 *.py[cod]
 *$py.class
 .python-version
-.envrc
 
 # Meson subprojects
 /subprojects/*
