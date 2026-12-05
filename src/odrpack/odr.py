@@ -1,3 +1,4 @@
+import warnings
 from typing import Callable, Literal
 
 import numpy as np
@@ -117,12 +118,14 @@ def odr_fit(
         signature `jac_beta(x, beta)`. It must return an array with shape 
         `(q, npar, n)` or a compatible shape. By default, the Jacobian is
         approximated numerically using the finite difference scheme specified
-        by `diff_scheme`.
+        by `diff_scheme`. This argument is ignored with a warning when
+        `task='OLS'`.
     jac_x : Callable[[F64Array, F64Array], F64Array] | None
         Jacobian of the function to be fitted with respect to `x`, with the
         signature `jac_x(x, beta)`. It must return an array with shape 
         `(q, m, n)` or a compatible shape. By default, the Jacobian is approximated
         numerically using the finite difference scheme specified by `diff_scheme`.
+        This argument is ignored with a warning when `task='OLS'`.
     delta0 : F64ArrayLike | None
         Array with the same shape as `xdata`, containing the initial guesses of 
         the errors in the explanatory variable. By default, `delta0` is set to
@@ -475,6 +478,14 @@ def odr_fit(
         raise ValueError(
             "Function `f` must return an array with the same shape as `ydata`.")
 
+    if task == 'OLS' and (jac_beta is not None or jac_x is not None):
+        warnings.warn(
+            "Jacobian arguments are ignored when `task='OLS'`.",
+            UserWarning,
+            stacklevel=2,
+        )
+        jac_beta = jac_x = None
+
     # Check model jacobians
     if jac_beta is not None:
         jac0_beta = jac_beta(xdata,  beta0)
@@ -494,17 +505,12 @@ def odr_fit(
 
     def fdummy(x, beta): return np.array([np.nan])  # will never be called
 
-    if jac_beta is None and jac_x is None:
-        has_jac = False
-        jac_beta = fdummy
-        jac_x = fdummy
-    elif jac_beta is not None and jac_x is not None:
-        has_jac = True
-    elif jac_beta is not None and jac_x is None and task == 'OLS':
-        has_jac = False
-        jac_x = fdummy
-    else:
+    if (jac_beta is None) != (jac_x is None):
         raise ValueError("Inconsistent arguments for `jac_beta` and `jac_x`.")
+
+    has_jac = jac_beta is not None
+    if not has_jac:
+        jac_beta = jac_x = fdummy
 
     # Set job flag
     jobl = [0, 0, 0, 0, 0]

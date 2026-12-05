@@ -697,7 +697,8 @@ def test_jacobians(example5):
 
     # OLS with jacobian
     sol1 = odr_fit(f, xdata, ydata, beta0, weight_x=1e100)
-    sol2 = odr_fit(f, xdata, ydata, beta0, jac_beta=jac_beta, task='OLS')
+    with pytest.warns(UserWarning, match="are ignored"):
+        sol2 = odr_fit(f, xdata, ydata, beta0, jac_beta=jac_beta, task='OLS')
     assert np.allclose(sol2.beta, sol1.beta)
     assert np.allclose(sol2.delta, np.zeros_like(xdata))
 
@@ -741,6 +742,27 @@ def test_OLS(case1):
     sol2 = odr_fit(**case1, weight_x=1e100)
     assert np.allclose(sol1.beta, sol2.beta)
     assert np.allclose(sol1.delta, np.zeros_like(sol1.delta))
+
+
+def test_OLS_ignores_jacobians(case1):
+    def jacobian_must_not_run(x, beta):
+        pytest.fail("OLS must not evaluate a user-supplied Jacobian.")
+
+    jacobian_arguments = [
+        {'jac_beta': jacobian_must_not_run},
+        {'jac_x': jacobian_must_not_run},
+        {
+            'jac_beta': jacobian_must_not_run,
+            'jac_x': jacobian_must_not_run,
+        },
+    ]
+    reference = odr_fit(**case1, task='OLS')
+
+    for kwargs in jacobian_arguments:
+        with pytest.warns(UserWarning, match="are ignored"):
+            sol = odr_fit(**case1, task='OLS', **kwargs)
+        assert np.array_equal(sol.beta, reference.beta)
+        assert np.array_equal(sol.delta, reference.delta)
 
 
 @pytest.mark.xfail(reason="Fails in conda-forge::linux_aarch64")
