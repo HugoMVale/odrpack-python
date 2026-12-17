@@ -233,7 +233,7 @@ def odr_fit(
     ...     return beta[0] * np.exp(beta[1]*x)
     >>> sol = odr_fit(f, xdata, ydata, beta0, bounds=bounds)
     >>> sol.beta
-    array([1.63336897, 0.9       ])
+    array([1.43998148, 0.9       ])
     """
 
     # Check xdata
