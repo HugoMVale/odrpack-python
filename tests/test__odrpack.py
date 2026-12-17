@@ -69,7 +69,9 @@ def test_odr():
     npar = beta0.size
     delta0 = np.zeros(x.shape)
 
-    beta_ref = np.array([1.63337602E+00, 9.00000000E-01])
+    # Active bound on beta[1]; reference verified by independent minimization
+    # (odrpack95 >= 3.4.0; earlier versions returned a suboptimal 1.63337602)
+    beta_ref = np.array([1.43998148E+00, 9.00000000E-01])
 
     # solution without jacobian
     beta = beta0.copy()
@@ -87,7 +89,7 @@ def test_odr():
                f, fjacb, fjacd, beta, y, x, delta,
                lower=lower, upper=upper, job=20)
     assert info == 1
-    np.allclose(beta, beta_ref)
+    assert np.allclose(beta, beta_ref)
 
 
 def test_stop_message():

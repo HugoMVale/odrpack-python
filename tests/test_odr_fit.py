@@ -122,8 +122,8 @@ def example5():
     beta0 = np.array([2.0, 0.5])
     bounds = (np.array([0.0, 0.0]), np.array([10.0, 0.9]))
 
-    beta_ref = np.array([1.63337602, 0.9])
-    delta_ref = np.array([-0.36886137, -0.31273038, 0.029287, 0.11031505])
+    beta_ref = np.array([1.43998148, 0.9])
+    delta_ref = np.array([-0.24429657, -0.1753458, 0.16930381, 0.25033844])
 
     def f(x: np.ndarray, beta: np.ndarray) -> np.ndarray:
         return beta[0] * np.exp(beta[1]*x)
