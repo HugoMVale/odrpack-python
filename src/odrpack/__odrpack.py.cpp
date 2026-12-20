@@ -583,7 +583,7 @@ dict[str, int]
     m.def(
         "stop_message",
         [](int info) {
-            std::array<char, 256> message;
+            std::array<char, 512> message;
             stop_message_c(info, message.size(), message.data());
             return std::string(message.data());
         },
